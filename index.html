@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E4636">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lavagna">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Lavagna</title>
+
+<!-- =====================================================================
+     STILE (stessi colori dell’app del saldo, definiti una volta in :root)
+     ===================================================================== -->
+<style>
+:root{
+  --bg:#F3F5F0; --surface:#FFFFFF; --ink:#18221D; --muted:#5D6A63; --line:#E2E6DF;
+  --panel:#1E4636; --panel-ink:#EEF4E8; --panel-muted:rgba(238,244,232,.72); --panel-line:rgba(238,244,232,.32);
+  --out:#B3412D; --focus:#E0B84F; --scrim:rgba(10,20,15,.45);
+  --ok:#86DBA6; --busy:#E8C460; --off:#F08E79;
+  --soon-bg:#FBEFD0; --soon-ink:#7A5A0C;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0E1411; --surface:#121A16; --ink:#E5ECE6; --muted:#93A199; --line:#25302A;
+    --panel:#1B4433; --panel-ink:#EAF2E4; --panel-muted:rgba(234,242,228,.7); --panel-line:rgba(234,242,228,.28);
+    --out:#EE8670; --scrim:rgba(0,0,0,.6);
+    --soon-bg:#3A3016; --soon-ink:#F0CF73;
+    color-scheme:dark;
+  }
+}
+*,*::before,*::after{box-sizing:inherit}
+html{height:100%;background:var(--surface)}
+body{
+  height:100%;margin:0;background:var(--surface);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Roboto","Segoe UI",system-ui,sans-serif;
+  -webkit-tap-highlight-color:transparent;overscroll-behavior:none;-webkit-font-smoothing:antialiased;
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--panel)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+[hidden]{display:none !important}
+
+.screen{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto;background:var(--surface)}
+
+/* ---------- pannello in alto ---------- */
+.panel{background:var(--panel);color:var(--panel-ink);padding:14px 22px 40px;flex:none}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
+.title{background:none;border:0;padding:6px 0;font-weight:600;font-size:17px;text-align:left;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.title::after{content:"";display:inline-block;width:6px;height:6px;margin-left:8px;vertical-align:3px;
+  border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);opacity:.7}
+.status{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--panel-muted);white-space:nowrap}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--panel-muted);flex:none}
+.status[data-k="ok"] i{background:var(--ok)}
+.status[data-k="busy"] i{background:var(--busy)}
+.status[data-k="off"] i{background:var(--off)}
+.status[data-k="wait"] i{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+
+.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:18px}
+.btn{min-height:54px;border-radius:15px;border:0;font-weight:600;font-size:16px;padding:0 12px;transition:transform .08s ease, opacity .15s}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:default;transform:none}
+.panel .btn.add{background:transparent;color:var(--panel-ink);box-shadow:inset 0 0 0 1.5px var(--panel-line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:66px;font-size:14px;padding:8px 4px}
+.panel .btn.add svg{width:22px;height:22px;flex:none}
+/* documenti */
+.doc{display:flex;gap:12px;align-items:center;width:100%;background:none;border:0;padding:2px 0;text-align:left;color:inherit}
+.doc-ic{width:44px;height:54px;border-radius:9px;background:var(--panel);color:var(--panel-ink);flex:none;
+  display:grid;place-items:end center;padding-bottom:9px;font-size:11px;font-weight:700;letter-spacing:.03em;position:relative;overflow:hidden}
+.doc-ic::before{content:"";position:absolute;top:0;right:0;width:14px;height:14px;background:var(--panel-ink);opacity:.35;border-bottom-left-radius:5px}
+.doc-n{display:block;font-size:16px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.doc-s{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.doc-box{background:var(--bg);border-radius:14px;padding:12px;margin-bottom:12px}
+.doc-actions{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:16px}
+.doc-actions.two{grid-template-columns:1fr 1fr}
+.btn.soft{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);min-height:48px}
+
+/* ---------- la lavagna ---------- */
+.board{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--surface);
+  margin-top:-22px;border-radius:22px 22px 0 0;padding:22px 16px 28px;position:relative}
+.board h2{margin:0 6px 10px;font-size:15px;font-weight:600;color:var(--muted)}
+.cards{list-style:none;margin:0;padding:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 14px 8px;margin-bottom:12px}
+.card-text{margin:0;font-size:17px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+.card-text a{color:var(--panel);text-decoration:underline;text-underline-offset:2px}
+@media (prefers-color-scheme: dark){ .card-text a{color:var(--ok)} }
+.link{display:flex;gap:12px;align-items:center;text-decoration:none;color:inherit;padding:2px 0}
+.fav{width:40px;height:40px;border-radius:10px;background:var(--bg);display:grid;place-items:center;flex:none;overflow:hidden}
+.fav img{width:22px;height:22px}
+.link-t{display:block;font-size:16px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.link-d{display:block;font-size:13px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.photo{display:block;width:100%;border:0;padding:0;background:var(--bg);border-radius:12px;overflow:hidden;min-height:160px}
+.photo img{display:block;width:100%;height:auto}
+.photo.loaded{min-height:0}
+.caption{margin:10px 0 0;font-size:16px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.card-meta{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--muted)}
+.card-meta .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exp{flex:none;background:var(--bg);color:var(--muted);padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.exp.soon{background:var(--soon-bg);color:var(--soon-ink)}
+.more{flex:none;width:40px;height:36px;border:0;background:none;border-radius:10px;color:var(--muted);display:grid;place-items:center;margin-right:-6px}
+.more svg{width:20px;height:20px}
+.empty{color:var(--muted);font-size:15px;line-height:1.5;margin:18px 6px 0;max-width:36ch}
+
+/* ---------- accesso e configurazione ---------- */
+.gate{height:100%;background:var(--panel);color:var(--panel-ink);display:flex;align-items:center;justify-content:center;padding:24px}
+.gate-card{width:100%;max-width:380px}
+.gate h1{font-size:30px;letter-spacing:-.02em;margin:0 0 6px}
+.gate p{color:var(--panel-muted);line-height:1.5;margin:0 0 24px}
+.gate .txt{background:rgba(255,255,255,.08);border-color:var(--panel-line);color:var(--panel-ink)}
+.gate .lbl{color:var(--panel-muted)}
+.gate .btn{width:100%;background:var(--panel-ink);color:var(--panel);margin-top:6px}
+.gate .err{color:#FFC2B4;font-size:14px;min-height:1.4em;margin:10px 0 0}
+.gate code{background:rgba(255,255,255,.12);padding:2px 6px;border-radius:6px}
+
+/* ---------- finestra dal basso ---------- */
+.scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;transition:opacity .2s;z-index:20}
+.scrim.open{opacity:1}
+.sheet{position:fixed;left:0;right:0;bottom:var(--kb,0px);margin-inline:auto;width:100%;max-width:560px;z-index:30;
+  max-height:calc(100% - env(safe-area-inset-top,0px) - 24px);overflow-y:auto;
+  background:var(--surface);color:var(--ink);border-radius:24px 24px 0 0;
+  padding:10px 22px calc(18px + env(safe-area-inset-bottom,0px));
+  transform:translateY(105%);transition:transform .24s cubic-bezier(.2,.8,.2,1);box-shadow:0 -12px 40px rgba(0,0,0,.18)}
+.sheet.open{transform:translateY(0)}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
+.sheet h3{margin:0 0 14px;font-size:18px;font-weight:600}
+.fld{display:block;margin-bottom:14px}
+.lbl{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.txt{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+textarea.txt{resize:vertical;min-height:120px;line-height:1.45}
+.hint{font-size:14px;color:var(--muted);line-height:1.45;margin:0 0 14px}
+.preview{display:block;width:100%;max-height:260px;object-fit:contain;background:var(--bg);border-radius:12px;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.chip{border:0;border-radius:999px;padding:9px 14px;font-size:15px;font-weight:500;background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.chip[aria-pressed="true"]{background:var(--panel);color:var(--panel-ink);box-shadow:none}
+.exp-note{font-size:14px;color:var(--muted);margin:2px 0 16px;min-height:1.3em}
+.sheet-actions{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;margin-top:8px}
+.sheet-actions.single{grid-template-columns:1fr}
+.btn.primary{background:var(--panel);color:var(--panel-ink)}
+.btn.primary.danger-fill{background:var(--out);color:#fff}
+@media (prefers-color-scheme: dark){ .btn.primary.danger-fill{color:#2A0F08} }
+.btn.ghost{background:var(--bg);color:var(--ink)}
+.btn.danger{width:100%;background:transparent;color:var(--out);box-shadow:inset 0 0 0 1.5px var(--line);margin-bottom:10px}
+.linkbtn{display:block;margin:2px auto 8px;background:none;border:0;padding:10px 8px;color:var(--out);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- foto a schermo intero ---------- */
+.viewer{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.94);display:flex;align-items:center;justify-content:center;
+  padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer button{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;width:44px;height:44px;border-radius:50%;
+  border:0;background:rgba(255,255,255,.14);color:#fff;font-size:22px}
+
+.toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));margin-inline:auto;max-width:440px;
+  background:var(--ink);color:var(--surface);padding:13px 16px;border-radius:14px;font-size:15px;z-index:60;
+  opacity:0;transform:translateY(12px);transition:opacity .2s, transform .2s;pointer-events:none}
+.toast.show{opacity:1;transform:none}
+
+@media (prefers-reduced-motion: reduce){
+  .sheet,.scrim,.toast,.btn{transition:none}
+  .status[data-k="wait"] i{animation:none}
+}
+</style>
+</head>
+<body>
+
+<!-- SCHERMATA 1: compare se config.js non è stato trovato o non è corretto -->
+<div class="gate" id="setupScreen" hidden>
+  <div class="gate-card">
+    <h1>Quasi pronto</h1>
+    <p id="setupReason"></p>
+  </div>
+</div>
+
+<!-- SCHERMATA 2: accesso (stesso account dell’app del saldo) -->
+<div class="gate" id="loginScreen" hidden>
+  <form class="gate-card" id="loginForm" novalidate>
+    <h1 id="loginTitle">Lavagna</h1>
+    <p>Accedi con l’account che usi per il saldo condiviso.</p>
+    <label class="fld"><span class="lbl">Email</span>
+      <input class="txt" id="loginEmail" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required></label>
+    <label class="fld"><span class="lbl">Password</span>
+      <input class="txt" id="loginPassword" type="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit" id="loginBtn">Accedi</button>
+    <p class="err" id="loginError" role="alert"></p>
+  </form>
+</div>
+
+<!-- SCHERMATA 3: la lavagna -->
+<div class="screen" id="mainScreen" hidden>
+  <header class="panel">
+    <div class="bar">
+      <button type="button" class="title" id="title" aria-label="Impostazioni">Lavagna</button>
+      <span class="status" id="status" data-k="wait" role="status"><i></i><span>Connessione…</span></span>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn add" id="addText">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M5 11h14M5 16h9"/></svg>Testo</button>
+      <button type="button" class="btn add" id="addLink">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Link</button>
+      <button type="button" class="btn add" id="addPhoto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5 15.5 11 7 19"/></svg>Foto</button>
+      <button type="button" class="btn add" id="addFile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16.5h4"/></svg>File</button>
+    </div>
+    <input type="file" id="photoInput" accept="image/*" hidden>
+    <input type="file" id="fileInput" hidden>
+  </header>
+  <main class="board">
+    <h2>Sulla lavagna</h2>
+    <ul class="cards" id="cards"></ul>
+    <p class="empty" id="empty" hidden></p>
+  </main>
+</div>
+
+<!-- finestra dal basso usata per tutti i popup -->
+<div class="scrim" id="scrim" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <h3 id="sheetTitle"></h3>
+  <div id="sheetBody"></div>
+  <div class="sheet-actions" id="sheetActions">
+    <button type="button" class="btn ghost" id="sheetCancel">Annulla</button>
+    <button type="button" class="btn primary" id="sheetOk">Pubblica</button>
+  </div>
+</section>
+<div class="viewer" id="viewer" hidden><img id="viewerImg" alt=""><button type="button" id="viewerClose" aria-label="Chiudi">✕</button></div>
+<div class="toast" id="toast" role="alert"></div>
+
+<!-- Impostazioni: usa lo stesso config.js dell’app del saldo (nella cartella sopra).
+     Se metti la lavagna in un posto diverso, copia config.js in questa cartella. -->
+<script>
+  window.addEventListener('error', function (e) {
+    if (e.filename && e.filename.indexOf('config.js') !== -1) window.CONFIG_ERROR = e.message + ' (riga ' + e.lineno + ')';
+  });
+</script>
+<script src="../config.js"></script>
+
+<!-- =====================================================================
+     LOGICA DELL’APP
+     Dati nel Realtime Database di Firebase (stesso progetto del saldo, ramo "board"):
+       /board/items/<id>    un elemento: { type: "text" | "link" | "image" | "file", text?, url?, title?,
+                                           name?, mime?, size?,   (per i documenti)
+                                           by, at, expires? }  (expires = fine del giorno scelto, in ms)
+       /board/images/<id>   la foto compressa (JPEG in formato testo), solo per type "image"
+       /board/files/<id>    il documento (in formato testo), solo per type "file"
+     Ogni modifica viene salvata subito. Gli elementi scaduti vengono cancellati
+     dal primo telefono che apre la lavagna dopo la scadenza.
+     ===================================================================== -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
+  from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+import { getDatabase, ref, onValue, update, push, serverTimestamp, get }
+  from "https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js";
+
+const $ = s => document.querySelector(s);
+
+/* ---------- 1. Impostazioni (config.js) ---------- */
+// Prima cerca ../config.js (quello dell’app del saldo), poi config.js in questa cartella.
+function loadScript(src){
+  return new Promise(res => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = () => res(); document.head.append(s); });
+}
+if (!window.APP_CONFIG) await loadScript('./config.js');
+const C = window.APP_CONFIG || {};
+
+function configProblem(){
+  if (!window.APP_CONFIG && window.CONFIG_ERROR)
+    return 'config.js contiene un errore: ' + window.CONFIG_ERROR + '. Controlla virgolette e virgole.';
+  if (!window.APP_CONFIG)
+    return 'La lavagna non trova config.js. Mettila in una cartella “lavagna” accanto all’app del saldo (così usa lo stesso config.js), oppure copia config.js in questa cartella.';
+  if (!C.firebase || /PASTE_/.test(JSON.stringify(C.firebase)) || !C.firebase.databaseURL)
+    return 'config.js non contiene ancora le impostazioni di Firebase complete. Compilalo come per l’app del saldo.';
+  return '';
+}
+const problem = configProblem();
+if (problem){
+  $('#setupReason').textContent = problem;
+  $('#setupScreen').hidden = false;
+  throw new Error(problem);
+}
+
+/* ---------- 2. Date e testi ---------- */
+const appName = C.boardName || 'Lavagna';   // si può cambiare aggiungendo boardName: "…" in config.js
+const lang = C.locale || 'it-IT';
+const rtf = new Intl.RelativeTimeFormat(lang, {numeric:'auto'});
+const DAY = 86400000;
+
+function ago(ts){
+  if (!ts) return 'adesso';
+  const s = Math.round((ts - Date.now()) / 1000), a = Math.abs(s);
+  if (a < 45) return 'adesso';
+  if (a < 3600) return rtf.format(Math.round(s / 60), 'minute');
+  if (a < 86400) return rtf.format(Math.round(s / 3600), 'hour');
+  if (a < 86400 * 7) return rtf.format(Math.round(s / 86400), 'day');
+  return new Date(ts).toLocaleDateString(lang, {day:'numeric', month:'short'});
+}
+const startOfDay = t => { const d = new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
+const endOfDay = t => { const d = new Date(t); d.setHours(23,59,59,999); return d.getTime(); };
+const daysLeft = exp => Math.round((startOfDay(exp) - startOfDay(Date.now())) / DAY);
+
+// Etichetta della scadenza mostrata sulla scheda.
+function expLabel(exp){
+  const n = daysLeft(exp);
+  if (n <= 0) return 'Ultimo giorno';
+  if (n === 1) return 'Fino a domani';
+  return 'Fino a ' + new Date(exp).toLocaleDateString(lang, {weekday:'short', day:'numeric', month:'short'});
+}
+// Frase usata quando si sceglie la scadenza.
+function expSentence(exp){
+  if (!exp) return 'Resta finché qualcuno non la cancella.';
+  return 'Resta fino a ' + new Date(exp).toLocaleDateString(lang, {weekday:'long', day:'numeric', month:'long'}) + ' (incluso), poi si cancella da sola.';
+}
+
+// Aggiunge https:// se manca e controlla che sia un indirizzo valido.
+function normalizeUrl(raw){
+  let s = String(raw || '').trim();
+  if (!s) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = 'https://' + s;
+  try {
+    const u = new URL(s);
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) return null;
+    return u.href;
+  } catch(e){ return null; }
+}
+const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch(e){ return url; } };
+
+// Testo con i link cliccabili (costruito con nodi, mai con HTML).
+function linkify(el, text){
+  const parts = String(text || '').split(/(https?:\/\/[^\s]+)/g);
+  for (const p of parts){
+    if (/^https?:\/\//.test(p)){
+      const a = document.createElement('a'); a.href = p; a.textContent = p; a.target = '_blank'; a.rel = 'noopener';
+      a.addEventListener('click', e => e.stopPropagation());
+      el.append(a);
+    } else if (p) el.append(document.createTextNode(p));
+  }
+}
+
+let toastTimer = null;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+/* ---------- 3. Foto: ridimensionate e compresse sul telefono ---------- */
+// Lato lungo al massimo 1280 px, JPEG qualità 0,72: di solito 100–300 KB per foto.
+const MAX_SIDE = 1280, QUALITY = 0.72;
+async function compressImage(file){
+  let src;
+  try { src = await createImageBitmap(file, {imageOrientation:'from-image'}); }
+  catch(e){
+    src = await new Promise((res, rej) => {
+      const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file);
+    });
+  }
+  const w = src.width, h = src.height;
+  const k = Math.min(1, MAX_SIDE / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);   // sfondo bianco per le immagini trasparenti
+  g.drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', QUALITY);
+}
+
+/* ---------- 3b. Documenti (PDF, Word, Excel…) ---------- */
+// Salvati così come sono, fino a 7 MB ciascuno (il limite di Firebase per un singolo valore è 10 MB
+// e il formato testo aggiunge circa un terzo).
+const MAX_FILE = 7 * 1024 * 1024;
+const readDataUrl = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+function dataUrlToBlob(d, type){
+  const i = d.indexOf(',');
+  const bin = atob(d.slice(i + 1));
+  const arr = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
+  return new Blob([arr], {type: type || d.slice(5, i).split(';')[0] || 'application/octet-stream'});
+}
+function fmtSize(b){
+  if (!b) return '';
+  if (b < 1024 * 1024) return Math.max(1, Math.round(b / 1024)) + ' KB';
+  return (b / 1024 / 1024).toLocaleString(lang, {maximumFractionDigits:1}) + ' MB';
+}
+// Etichetta sull’icona: l’estensione del file (PDF, DOCX…), oppure DOC.
+function extLabel(name){
+  const m = /\.([a-z0-9]{1,5})$/i.exec(name || '');
+  return m ? m[1].toUpperCase().slice(0, 4) : 'DOC';
+}
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function docTile(info){
+  const wrap = document.createDocumentFragment();
+  const ic = document.createElement('span'); ic.className = 'doc-ic'; ic.textContent = extLabel(info.name); ic.setAttribute('aria-hidden', 'true');
+  const txt = document.createElement('span'); txt.style.minWidth = '0';
+  const n = document.createElement('span'); n.className = 'doc-n'; n.textContent = info.name || 'Documento';
+  const z = document.createElement('span'); z.className = 'doc-s'; z.textContent = [extLabel(info.name), fmtSize(info.size)].filter(Boolean).join(' · ');
+  txt.append(n, z); wrap.append(ic, txt);
+  return wrap;
+}
+// Fa scaricare il file al telefono (su Android compare tra i download, da lì si apre).
+function downloadFile(file){
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a'); a.href = url; a.download = file.name; a.rel = 'noopener';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+// Apre il menu Condividi del sistema con il file (su iPhone permette anche di aprirlo o salvarlo in File).
+function shareFile(file){
+  return navigator.share({ files: [file], title: file.name }).catch(e => {
+    if (e && e.name !== 'AbortError') toast('Non è stato possibile condividere il file.');
+  });
+}
+
+/* ---------- 4. Firebase ---------- */
+const app  = initializeApp(C.firebase);
+const auth = getAuth(app);
+const db   = getDatabase(app);
+
+let items = null;            // elementi della lavagna, dal più recente (null finché non arrivano)
+let connected = false, saving = 0, denied = false;
+let unsubs = [];
+let deviceName = '';
+const imageCache = new Map(); // id -> foto già scaricata
+const fileCache = new Map();  // id -> documento già scaricato
+const imageLoading = new Set();
+const removing = new Set();
+
+$('#title').textContent = appName;
+$('#loginTitle').textContent = appName;
+document.title = appName;
+
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('#loginEmail').value.trim(), pw = $('#loginPassword').value;
+  const err = $('#loginError'); err.textContent = '';
+  if (!email || !pw){ err.textContent = 'Inserisci email e password.'; return; }
+  $('#loginBtn').disabled = true; $('#loginBtn').textContent = 'Accesso in corso…';
+  try { await signInWithEmailAndPassword(auth, email, pw); }
+  catch(ex){
+    const code = ex && ex.code || '';
+    err.textContent =
+      code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found') ? 'Email o password sbagliate.'
+      : code.includes('too-many-requests') ? 'Troppi tentativi. Aspetta qualche minuto e riprova.'
+      : code.includes('network') ? 'Nessuna connessione. Controlla internet e riprova.'
+      : 'Accesso non riuscito (' + code + ').';
+  } finally { $('#loginBtn').disabled = false; $('#loginBtn').textContent = 'Accedi'; }
+});
+
+onAuthStateChanged(auth, user => {
+  unsubs.forEach(u => u()); unsubs = [];
+  if (!user){ $('#mainScreen').hidden = true; $('#loginScreen').hidden = false; return; }
+  // Stesso nome del telefono dell’app del saldo (se sono nello stesso sito).
+  deviceName = localStorage.getItem('deviceName') || (user.email || 'Telefono').split('@')[0];
+  $('#loginScreen').hidden = true; $('#mainScreen').hidden = false;
+  items = null; denied = false;
+  unsubs.push(onValue(ref(db, '.info/connected'), s => { connected = s.val() === true; render(); }));
+  unsubs.push(onValue(ref(db, 'board/items'), s => {
+    const list = [];
+    s.forEach(ch => { list.push(Object.assign({id: ch.key}, ch.val())); });
+    items = list.reverse();
+    for (const c of [imageCache, fileCache]) for (const id of [...c.keys()]) if (!items.some(i => i.id === id)) c.delete(id);
+    sweepExpired();
+    render();
+  }, () => { denied = true; render(); }));
+  render();
+});
+
+/* ---------- 5. Salvataggio ---------- */
+async function save(fn, okMsg){
+  saving++; render();
+  if (!connected) toast('Sei offline: verrà salvato appena torna la connessione (tieni aperta l’app).');
+  try { await fn(); if (okMsg) toast(okMsg); if (navigator.vibrate) navigator.vibrate(10); return true; }
+  catch(e){
+    const code = String(e && (e.code || e.message) || '');
+    toast(/permission/i.test(code)
+      ? 'Questo account non può modificare la lavagna. Controlla le regole del database (README del saldo, passo 4).'
+      : 'Salvataggio non riuscito. Riprova.');
+    return false;
+  } finally { saving--; render(); }
+}
+
+function addItem(item, imageData, fileData){
+  const id = push(ref(db, 'board/items')).key;
+  const data = Object.assign({}, item, { by: deviceName, at: serverTimestamp() });
+  if (!data.expires) delete data.expires;
+  const updates = { ['board/items/' + id]: data };
+  if (imageData) updates['board/images/' + id] = imageData;
+  if (imageData) imageCache.set(id, imageData);
+  if (fileData){ updates['board/files/' + id] = fileData; fileCache.set(id, fileData); }
+  return save(() => update(ref(db), updates));
+}
+function editItem(id, fields){
+  const f = Object.assign({}, fields);
+  if (!f.expires) f.expires = null;            // null = nessuna scadenza
+  return save(() => update(ref(db, 'board/items/' + id), f));
+}
+function removeItem(id, quiet){
+  removing.add(id);
+  const run = () => update(ref(db), { ['board/items/' + id]: null, ['board/images/' + id]: null, ['board/files/' + id]: null });
+  return quiet ? run().catch(() => {}).finally(() => removing.delete(id)) : save(run).finally(() => removing.delete(id));
+}
+
+// Cancella gli elementi scaduti (lo fa il primo telefono che li vede).
+function sweepExpired(){
+  if (!items || !connected) return;
+  const now = Date.now();
+  for (const it of items) if (it.expires && it.expires < now && !removing.has(it.id)) removeItem(it.id, true);
+}
+setInterval(() => { sweepExpired(); render(); }, 60000);
+
+/* ---------- 6. Disegno dello schermo ---------- */
+function setStatus(){
+  const el = $('#status'); let k, t;
+  if (denied){ k = 'off'; t = 'Nessun accesso'; }
+  else if (items === null && !connected){ k = 'wait'; t = 'Connessione…'; }
+  else if (!connected){ k = 'off'; t = 'Offline'; }
+  else if (saving){ k = 'busy'; t = 'Salvataggio…'; }
+  else { k = 'ok'; t = 'Sincronizzato'; }
+  el.dataset.k = k; el.querySelector('span').textContent = t;
+}
+
+const visible = () => (items || []).filter(i => !(i.expires && i.expires < Date.now()));
+
+function loadImage(id){
+  if (imageCache.has(id) || imageLoading.has(id)) return;
+  imageLoading.add(id);
+  get(ref(db, 'board/images/' + id)).then(s => {
+    if (s.exists()){ imageCache.set(id, s.val()); showImage(id); }
+  }).catch(() => {}).finally(() => imageLoading.delete(id));
+}
+function showImage(id){
+  document.querySelectorAll('img[data-photo="' + id + '"]').forEach(img => {
+    img.src = imageCache.get(id); img.parentElement.classList.add('loaded');
+  });
+}
+
+function loadFile(id){
+  if (fileCache.has(id)) return Promise.resolve(fileCache.get(id));
+  return get(ref(db, 'board/files/' + id)).then(s => {
+    if (!s.exists()) throw new Error('missing');
+    fileCache.set(id, s.val()); return s.val();
+  });
+}
+
+const MORE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+
+function card(it){
+  const li = document.createElement('li'); li.className = 'card';
+  if (it.type === 'text'){
+    const p = document.createElement('p'); p.className = 'card-text'; linkify(p, it.text);
+    p.addEventListener('click', () => openEditor(it));
+    li.append(p);
+  } else if (it.type === 'link'){
+    const a = document.createElement('a'); a.className = 'link'; a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+    const fav = document.createElement('span'); fav.className = 'fav';
+    const fi = document.createElement('img'); fi.alt = ''; fi.loading = 'lazy';
+    fi.src = 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(hostOf(it.url));
+    fi.onerror = () => { fi.remove(); fav.textContent = '🔗'; };
+    fav.append(fi);
+    const txt = document.createElement('span'); txt.style.minWidth = '0';
+    const t = document.createElement('span'); t.className = 'link-t'; t.textContent = it.title || hostOf(it.url);
+    const d = document.createElement('span'); d.className = 'link-d'; d.textContent = hostOf(it.url);
+    txt.append(t, d); a.append(fav, txt); li.append(a);
+  } else if (it.type === 'image'){
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'photo'; b.setAttribute('aria-label', 'Apri la foto');
+    const img = document.createElement('img'); img.alt = it.text || 'Foto'; img.dataset.photo = it.id;
+    b.append(img);
+    b.addEventListener('click', () => { if (imageCache.has(it.id)) openViewer(imageCache.get(it.id)); });
+    li.append(b);
+    if (imageCache.has(it.id)){ img.src = imageCache.get(it.id); b.classList.add('loaded'); } else loadImage(it.id);
+    if (it.text){ const c = document.createElement('p'); c.className = 'caption'; linkify(c, it.text); li.append(c); }
+  } else if (it.type === 'file'){
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'doc'; b.setAttribute('aria-label', 'Apri ' + (it.name || 'documento'));
+    b.append(docTile(it));
+    b.addEventListener('click', () => openEditor(it));
+    li.append(b);
+    if (it.text){ const c = document.createElement('p'); c.className = 'caption'; linkify(c, it.text); li.append(c); }
+  }
+  const meta = document.createElement('div'); meta.className = 'card-meta';
+  const who = document.createElement('span'); who.className = 'who'; who.textContent = (it.by || 'Qualcuno') + ', ' + ago(it.at);
+  meta.append(who);
+  if (it.expires){
+    const e = document.createElement('span'); e.className = 'exp' + (daysLeft(it.expires) <= 1 ? ' soon' : '');
+    e.textContent = expLabel(it.expires); meta.append(e);
+  }
+  const more = document.createElement('button'); more.type = 'button'; more.className = 'more';
+  more.setAttribute('aria-label', 'Modifica o cancella'); more.innerHTML = MORE_SVG;
+  more.addEventListener('click', () => openEditor(it));
+  meta.append(more);
+  li.append(meta);
+  return li;
+}
+
+function render(){
+  const list = visible();
+
+  const ul = $('#cards'); ul.textContent = '';
+  for (const it of list) ul.append(card(it));
+
+  const empty = $('#empty');
+  if (denied){ empty.hidden = false; empty.textContent = 'Questo account non può leggere la lavagna. Controlla che la sua email sia nelle regole del database.'; }
+  else if (items !== null && !list.length){ empty.hidden = false; empty.textContent = 'La lavagna è vuota. Quello che aggiungi compare subito anche sull’altro telefono.'; }
+  else empty.hidden = true;
+  setStatus();
+}
+setInterval(render, 30000);   // aggiorna "5 minuti fa"
+
+/* ---------- 7. Finestra dal basso ---------- */
+const sheet = $('#sheet'), scrim = $('#scrim');
+let onOk = null, lastFocus = null, sheetGen = 0;
+function showSheet(heading, okLabel, opts = {}){
+  sheetGen++; lastFocus = document.activeElement;
+  $('#sheetTitle').textContent = heading;
+  $('#sheetOk').textContent = okLabel;
+  $('#sheetOk').disabled = !!opts.disabled;
+  $('#sheetOk').classList.toggle('danger-fill', !!opts.danger);
+  $('#sheetCancel').textContent = opts.cancelLabel || 'Annulla';
+  sheet.hidden = false; scrim.hidden = false; sheet.scrollTop = 0;
+  if (opts.focus) opts.focus.focus({preventScroll:true});
+  requestAnimationFrame(() => { sheet.classList.add('open'); scrim.classList.add('open'); });
+}
+function closeSheet(){
+  const gen = ++sheetGen;
+  sheet.classList.remove('open'); scrim.classList.remove('open');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  setTimeout(() => { if (gen === sheetGen){ sheet.hidden = true; scrim.hidden = true; $('#sheetBody').textContent = ''; nextShare(); } }, 240);
+  onOk = null;
+  if (lastFocus && lastFocus.focus) lastFocus.focus({preventScroll:true});
+}
+$('#sheetCancel').addEventListener('click', closeSheet);
+scrim.addEventListener('click', closeSheet);
+$('#sheetOk').addEventListener('click', () => { if (onOk) onOk(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if (!$('#viewer').hidden) closeViewer(); else if (!sheet.hidden) closeSheet(); } });
+if (window.visualViewport){
+  const vv = window.visualViewport;
+  const fit = () => sheet.style.setProperty('--kb', Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + 'px');
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+}
+
+function field(labelText, input){
+  const f = document.createElement('label'); f.className = 'fld';
+  const s = document.createElement('span'); s.className = 'lbl'; s.textContent = labelText;
+  f.append(s, input); return f;
+}
+function input(value, placeholder, opts = {}){
+  const el = document.createElement(opts.area ? 'textarea' : 'input');
+  el.className = 'txt'; el.value = value || ''; el.placeholder = placeholder || ''; el.autocomplete = 'off';
+  if (opts.max) el.maxLength = opts.max;
+  if (opts.url){ el.type = 'url'; el.inputMode = 'url'; el.autocapitalize = 'off'; el.spellcheck = false; }
+  if (opts.area) el.rows = 5;
+  return el;
+}
+
+// Scelta della scadenza: Mai / Domani / Tra 1 settimana / Scegli data.
+function expiryPicker(initial){
+  const wrap = document.createElement('div');
+  const l = document.createElement('span'); l.className = 'lbl'; l.textContent = 'Si cancella da sola';
+  const chips = document.createElement('div'); chips.className = 'chips';
+  const date = document.createElement('input'); date.type = 'date'; date.className = 'txt'; date.hidden = true;
+  date.style.marginBottom = '8px';
+  const today = new Date(); const pad = n => String(n).padStart(2, '0');
+  const iso = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  date.min = iso(today);
+  const note = document.createElement('p'); note.className = 'exp-note';
+  let value = initial || null, mode = initial ? 'date' : 'never';
+  if (initial) date.value = iso(initial);
+  const opts = [
+    ['never', 'Mai', () => null],
+    ['tomorrow', 'Domani', () => endOfDay(Date.now() + DAY)],
+    ['week', 'Tra 1 settimana', () => endOfDay(Date.now() + 7 * DAY)],
+    ['date', 'Scegli data', null],
+  ];
+  const btns = {};
+  const refresh = () => {
+    for (const [k] of opts) btns[k].setAttribute('aria-pressed', String(k === mode));
+    date.hidden = mode !== 'date';
+    note.textContent = expSentence(value);
+  };
+  for (const [k, text, fn] of opts){
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = text;
+    b.addEventListener('click', () => {
+      mode = k;
+      if (fn) value = fn();
+      else { if (!date.value) date.value = iso(Date.now() + DAY); value = endOfDay(new Date(date.value + 'T12:00').getTime()); }
+      refresh();
+      if (k === 'date') date.focus();
+    });
+    btns[k] = b; chips.append(b);
+  }
+  date.addEventListener('change', () => { if (date.value){ value = endOfDay(new Date(date.value + 'T12:00').getTime()); refresh(); } });
+  wrap.append(l, chips, date, note);
+  refresh();
+  return { el: wrap, get: () => value };
+}
+
+/* Nuovo testo */
+function openNewText(prefill){
+  const body = $('#sheetBody'); body.textContent = '';
+  const t = input(prefill || '', 'Scrivi qualcosa…', {area:true, max:2000});
+  const ex = expiryPicker(null);
+  body.append(field('Testo', t), ex.el);
+  const ok = $('#sheetOk');
+  t.addEventListener('input', () => { ok.disabled = !t.value.trim(); });
+  onOk = () => { const v = t.value.trim(); if (!v) return; closeSheet(); addItem({ type:'text', text: v, expires: ex.get() }); };
+  showSheet('Nuovo testo', 'Pubblica', {disabled:!t.value.trim(), focus: prefill ? null : t});
+}
+
+/* Nuovo link */
+function openNewLink(prefill){
+  prefill = prefill || {};
+  const body = $('#sheetBody'); body.textContent = '';
+  const u = input(prefill.url || '', 'https://…', {url:true, max:2000});
+  const t = input(prefill.title || '', 'Per esempio: ricetta della torta', {max:120});
+  const ex = expiryPicker(null);
+  body.append(field('Indirizzo', u), field('Titolo (facoltativo)', t), ex.el);
+  const ok = $('#sheetOk');
+  u.addEventListener('input', () => { ok.disabled = !normalizeUrl(u.value); });
+  onOk = () => {
+    const url = normalizeUrl(u.value); if (!url) return;
+    closeSheet(); addItem({ type:'link', url, title: t.value.trim(), expires: ex.get() });
+  };
+  showSheet('Nuovo link', 'Pubblica', {disabled:!normalizeUrl(u.value), focus: prefill.url ? null : u});
+}
+
+/* Nuova foto o nuovo documento: prima si sceglie il file, poi didascalia e scadenza.
+   Le immagini vengono ridotte come foto; tutto il resto viene salvato com’è (fino a 7 MB). */
+async function handleFile(file, caption){
+  if (!file) return;
+  if (/^image\//.test(file.type) || /\.(jpe?g|png|gif|webp|heic|heif)$/i.test(file.name || '')){
+    toast('Preparo la foto…');
+    try {
+      const data = await compressImage(file);
+      $('#toast').classList.remove('show');
+      openNewPhoto(data, caption);
+      return;
+    } catch(err){ /* formato non leggibile come foto: lo salvo come documento */ }
+  }
+  if (file.size > MAX_FILE){
+    toast('“' + (file.name || 'Il file') + '” è troppo grande: ' + fmtSize(file.size) + ' (massimo ' + fmtSize(MAX_FILE) + ').');
+    setTimeout(nextShare, 400);
+    return;
+  }
+  let data;
+  try { data = await readDataUrl(file); }
+  catch(err){ toast('Questo file non si può aprire. Prova con un altro.'); setTimeout(nextShare, 400); return; }
+  $('#toast').classList.remove('show');
+  openNewDoc({ name: file.name || 'documento', mime: file.type || '', size: file.size }, data, caption);
+}
+
+function openNewPhoto(data, caption){
+  const body = $('#sheetBody'); body.textContent = '';
+  const img = document.createElement('img'); img.className = 'preview'; img.src = data; img.alt = 'Anteprima';
+  const c = input(caption || '', 'Didascalia (facoltativa)', {max:300});
+  const ex = expiryPicker(null);
+  body.append(img, field('Didascalia', c), ex.el);
+  onOk = () => { closeSheet(); addItem({ type:'image', text: c.value.trim(), expires: ex.get() }, data); };
+  showSheet('Nuova foto', 'Pubblica');
+}
+
+function openNewDoc(info, data, caption){
+  const body = $('#sheetBody'); body.textContent = '';
+  const box = document.createElement('div'); box.className = 'doc doc-box'; box.append(docTile(info));
+  const c = input(caption || '', 'Per esempio: pagella, bolletta di dicembre…', {max:300});
+  const ex = expiryPicker(null);
+  body.append(box, field('Descrizione (facoltativa)', c), ex.el);
+  onOk = () => {
+    closeSheet();
+    addItem({ type:'file', name: info.name.slice(0, 200), mime: info.mime, size: info.size, text: c.value.trim(), expires: ex.get() }, null, data);
+  };
+  showSheet('Nuovo documento', 'Pubblica');
+}
+
+$('#photoInput').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; handleFile(f); });
+$('#fileInput').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; handleFile(f); });
+
+/* Modifica o cancella un elemento */
+function openEditor(it){
+  const body = $('#sheetBody'); body.textContent = '';
+  const ex = expiryPicker(it.expires || null);
+  let get;
+  if (it.type === 'text'){
+    const t = input(it.text, '', {area:true, max:2000});
+    body.append(field('Testo', t)); get = () => t.value.trim() ? { text: t.value.trim() } : null;
+  } else if (it.type === 'link'){
+    const u = input(it.url, 'https://…', {url:true, max:2000});
+    const t = input(it.title, 'Titolo (facoltativo)', {max:120});
+    body.append(field('Indirizzo', u), field('Titolo', t));
+    get = () => { const url = normalizeUrl(u.value); return url ? { url, title: t.value.trim() } : null; };
+  } else if (it.type === 'file'){
+    const box = document.createElement('div'); box.className = 'doc doc-box'; box.append(docTile(it));
+    const row = document.createElement('div'); row.className = 'doc-actions';
+    const ios = isIOS();
+    const openBtn = document.createElement('button'); openBtn.type = 'button'; openBtn.className = 'btn soft';
+    const shareBtn = document.createElement('button'); shareBtn.type = 'button'; shareBtn.className = 'btn soft'; shareBtn.textContent = 'Condividi';
+    shareBtn.hidden = true;
+    openBtn.textContent = 'Caricamento…'; openBtn.disabled = true;
+    row.append(openBtn, shareBtn);
+    let fileObj = null, useShare = false;
+    // Il file viene scaricato subito, così i pulsanti funzionano al primo tocco.
+    loadFile(it.id).then(d => {
+      fileObj = new File([dataUrlToBlob(d, it.mime)], it.name || 'documento', {type: it.mime || dataUrlToBlob(d).type});
+      const canShare = !!(navigator.share && navigator.canShare && navigator.canShare({files:[fileObj]}));
+      useShare = ios && canShare;                     // su iPhone: menu Condividi (Apri in…, Salva in File)
+      openBtn.textContent = useShare ? 'Apri o salva' : 'Scarica';
+      openBtn.disabled = false;
+      shareBtn.hidden = useShare || !canShare;
+      row.classList.toggle('two', !shareBtn.hidden);
+    }).catch(() => { openBtn.textContent = 'File non disponibile'; });
+    openBtn.addEventListener('click', () => { if (fileObj) useShare ? shareFile(fileObj) : downloadFile(fileObj); });
+    shareBtn.addEventListener('click', () => { if (fileObj) shareFile(fileObj); });
+    const c = input(it.text, 'Descrizione (facoltativa)', {max:300});
+    body.append(box, row, field('Descrizione', c)); get = () => ({ text: c.value.trim() });
+  } else {
+    if (imageCache.has(it.id)){ const img = document.createElement('img'); img.className = 'preview'; img.src = imageCache.get(it.id); img.alt = ''; body.append(img); }
+    const c = input(it.text, 'Didascalia (facoltativa)', {max:300});
+    body.append(field('Didascalia', c)); get = () => ({ text: c.value.trim() });
+  }
+  body.append(ex.el);
+  const del = document.createElement('button'); del.type = 'button'; del.className = 'btn danger'; del.textContent = 'Cancella dalla lavagna';
+  let armed = false;
+  del.addEventListener('click', () => {
+    if (!armed){ armed = true; del.textContent = 'Tocca di nuovo per cancellare'; return; }
+    closeSheet(); removeItem(it.id);
+  });
+  const meta = document.createElement('p'); meta.className = 'hint';
+  meta.textContent = 'Aggiunto da ' + (it.by || 'qualcuno') + ', ' + (it.at ? new Date(it.at).toLocaleString(lang, {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'adesso') + '.';
+  body.append(del, meta);
+  onOk = () => {
+    const f = get();
+    if (!f){ toast(it.type === 'link' ? 'L’indirizzo non sembra valido.' : 'Il testo non può essere vuoto.'); return; }
+    f.expires = ex.get();
+    closeSheet(); editItem(it.id, f);
+  };
+  showSheet({text:'Testo', link:'Link', image:'Foto', file:'Documento'}[it.type] || 'Elemento', 'Salva', {cancelLabel:'Chiudi'});
+}
+
+/* Foto a schermo intero */
+function openViewer(src){ $('#viewerImg').src = src; $('#viewer').hidden = false; }
+function closeViewer(){ $('#viewer').hidden = true; $('#viewerImg').removeAttribute('src'); }
+$('#viewer').addEventListener('click', closeViewer);
+
+/* Impostazioni: nome del telefono, cancella tutto, esci */
+function openSettings(){
+  const body = $('#sheetBody'); body.textContent = '';
+  const p = document.createElement('p'); p.className = 'hint';
+  p.textContent = 'Accesso come ' + ((auth.currentUser && auth.currentUser.email) || '') + '.';
+  const name = input(deviceName, '', {max:30});
+  const out = document.createElement('button'); out.type = 'button'; out.className = 'btn danger'; out.textContent = 'Esci';
+  out.addEventListener('click', () => { closeSheet(); signOut(auth); });
+  const wipe = document.createElement('button'); wipe.type = 'button'; wipe.className = 'linkbtn'; wipe.textContent = 'Cancella tutta la lavagna…';
+  wipe.addEventListener('click', () => { closeSheet(); openWipe(); });
+  body.append(p, field('Nome di questo telefono', name), out, wipe);
+  const ok = $('#sheetOk');
+  name.addEventListener('input', () => { ok.disabled = !name.value.trim(); });
+  onOk = () => {
+    const v = name.value.trim().slice(0, 30); if (!v) return;
+    deviceName = v; localStorage.setItem('deviceName', v);
+    closeSheet(); toast('Salvato. Le nuove cose da questo telefono mostreranno “' + v + '”.');
+  };
+  showSheet('Impostazioni', 'Salva');
+}
+function openWipe(){
+  const body = $('#sheetBody'); body.textContent = '';
+  const p = document.createElement('p'); p.className = 'hint';
+  p.textContent = 'Cancella tutti i testi, i link, le foto e i documenti dalla lavagna, per entrambi i telefoni. Non si può annullare. Il saldo condiviso non viene toccato.';
+  body.append(p);
+  onOk = async () => {
+    closeSheet();
+    await save(() => update(ref(db), { 'board/items': null, 'board/images': null, 'board/files': null }), 'Lavagna cancellata.');
+  };
+  showSheet('Cancellare tutta la lavagna?', 'Cancella tutto', {danger:true});
+}
+
+$('#addText').addEventListener('click', () => openNewText());
+$('#addLink').addEventListener('click', () => openNewLink());
+$('#addPhoto').addEventListener('click', () => $('#photoInput').click());
+$('#addFile').addEventListener('click', () => $('#fileInput').click());
+$('#title').addEventListener('click', openSettings);
+
+/* ---------- 8. Condivisione dal sistema (Android) ----------
+   Quando si condivide qualcosa verso "Lavagna" dal menu Condividi, il service worker (sw.js)
+   lo mette da parte e apre l’app con ?shared=1. Qui lo si recupera e si apre la finestra
+   per pubblicarlo, un elemento alla volta. */
+const SHARE_CACHE = 'share-inbox-lavagna';
+const shareQueue = [];
+let shareReady = Promise.resolve();
+
+async function readSharedInbox(){
+  if (!/[?&]shared=1/.test(location.search)) return;
+  history.replaceState(null, '', location.pathname);
+  if (!('caches' in window)) return;
+  try {
+    const cache = await caches.open(SHARE_CACHE);
+    const metaRes = await cache.match(new URL('./__shared/meta', location.href).href);
+    if (!metaRes) return;
+    const meta = await metaRes.json();
+    const files = [];
+    for (const f of meta.files || []){
+      const r = await cache.match(f.key);
+      if (r){ const blob = await r.blob(); files.push(new File([blob], f.name || 'file', {type: f.type || blob.type})); }
+    }
+    for (const k of await cache.keys()) await cache.delete(k);
+    const words = [meta.text, meta.url].map(x => String(x || '').trim()).filter(Boolean).join(' ');
+    if (files.length){
+      files.forEach((file, i) => shareQueue.push({ kind:'file', file, caption: i === 0 ? words : '' }));
+    } else if (words){
+      const m = words.match(/https?:\/\/\S+/);
+      if (m && words.replace(m[0], '').trim().length < 3) shareQueue.push({ kind:'link', url: m[0], title: String(meta.title || '').trim() });
+      else shareQueue.push({ kind:'text', text: [meta.title, words].map(x => String(x || '').trim()).filter(Boolean).join('\n') });
+    }
+  } catch(e){ /* niente da recuperare */ }
+}
+shareReady = readSharedInbox();
+
+// Apre il prossimo elemento condiviso, quando l’utente ha fatto l’accesso e non c’è un’altra finestra aperta.
+function nextShare(){
+  if (!shareQueue.length || !sheet.hidden || !auth.currentUser || $('#mainScreen').hidden) return;
+  const s = shareQueue.shift();
+  if (s.kind === 'file') handleFile(s.file, s.caption);
+  else if (s.kind === 'link') openNewLink({ url: s.url, title: s.title });
+  else openNewText(s.text);
+}
+onAuthStateChanged(auth, user => { if (user) shareReady.then(() => setTimeout(nextShare, 300)); });
+
+/* ---------- 9. Installazione come app (service worker) ---------- */
+if ('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(() => {});
+}
+</script>
+</body>
+</html>
