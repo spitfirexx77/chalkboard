@@ -527,7 +527,11 @@ function setStatus(){
   el.dataset.k = k; el.querySelector('span').textContent = t;
 }
 
-const visible = () => (items || []).filter(i => !(i.expires && i.expires < Date.now()));
+// Ordine: prima quello che sparisce prima; poi quello senza scadenza ("Mai"), dal più recente.
+// A parità di scadenza resta il più recente in alto (items è già dal più recente).
+const visible = () => (items || [])
+  .filter(i => !(i.expires && i.expires < Date.now()))
+  .sort((a, b) => (a.expires || Infinity) - (b.expires || Infinity) || 0);
 
 function loadImage(id){
   if (imageCache.has(id) || imageLoading.has(id)) return;
