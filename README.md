@@ -3,7 +3,7 @@
 A shared chalkboard for texts, links, photos and documents, in the same style as the shared balance app.
 Anything can be given a date after which it disappears by itself.
 
-It uses the **same Firebase project, login and `config.js`** as the balance app,
+It uses the **same Firebase project, login and database rules** as the balance app,
 so there's nothing new to set up in Firebase.
 
 ## Files
@@ -11,40 +11,40 @@ so there's nothing new to set up in Firebase.
 | File | What it is |
 |---|---|
 | `index.html` | The whole app |
+| `config.js` | Firebase settings: a copy of the balance app's `config.js` |
 | `manifest.json` | Name and icon when installed |
 | `sw.js` | Makes it open instantly, install like an app, and receive things shared from other apps (Android) |
 | `icons/` | Home screen icons |
 
-## Setup (about 5 minutes)
+## Setup in its own repository (about 10 minutes)
 
-1. On GitHub, open the **same repository** as the balance app.
-2. Click **Add file → Upload files** and drag in the whole **lavagna** folder
-   (the folder itself, so GitHub keeps it as a folder). Click **Commit changes**.
-3. After a minute, open `https://yourname.github.io/balance/lavagna/`
-   (your balance app address with `lavagna/` at the end).
-4. Sign in with the same email and password as the balance app.
-5. Add it to the home screen like the other app
-   (Android: Chrome ⋮ → **Install app**; iPhone: Safari → Share → **Add to Home Screen**).
+1. On GitHub, open the new repository (it must be **Public** on a free account).
+2. Click **Add file → Upload files** and drag in **everything inside** the lavagna folder:
+   `index.html`, `config.js`, `manifest.json`, `sw.js` and the **icons** folder.
+   `index.html` must end up at the top level of the repository. Click **Commit changes**.
+3. Go to **Settings → Pages**. Under *Branch*, choose `main` and `/ (root)`, then **Save**.
+4. After a minute or two the page shows the address, e.g. `https://yourname.github.io/lavagna/`
+   (the last part is the repository name).
+5. Open it on each phone and sign in with the same email and password as the balance app.
+6. Install it: Android → Chrome ⋮ → **Install app**; iPhone → Safari → Share → **Add to Home Screen**.
 
 The repository should look like this:
 
 ```
-index.html        ← balance app
-config.js         ← shared by both apps
+index.html
+config.js
 manifest.json
 sw.js
 icons/
-lavagna/
-  index.html      ← chalkboard app
-  manifest.json
-  sw.js
-  icons/
+  icon-192.png
+  icon-512.png
+  apple-touch-icon.png
 ```
 
-No changes to the Firebase rules are needed: the rules you pasted for the balance app
-already allow your accounts to read and write the whole database.
+No changes in Firebase are needed: the address is on the same `yourname.github.io` domain that's
+already authorized, and the database rules already allow your accounts.
 
-If you ever host the chalkboard somewhere else, copy `config.js` into the `lavagna` folder.
+If you change `config.js` in the balance app's repository, copy the change here too.
 
 ## Using it
 

@@ -5,9 +5,9 @@
 //    (foto, documenti, link, testo), lo mette da parte e apre l’app per pubblicarlo.
 // Testi, link, foto e documenti pubblicati arrivano sempre da Firebase, non da qui.
 
-const CACHE = 'lavagna-v2';
+const CACHE = 'lavagna-v3';
 const SHARE_CACHE = 'share-inbox-lavagna';
-const APP_FILES = ['./', './index.html', './manifest.json', '../config.js',
+const APP_FILES = ['./', './index.html', './manifest.json', './config.js',
                    './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
