@@ -23,6 +23,7 @@
   --out:#B3412D; --focus:#E0B84F; --scrim:rgba(10,20,15,.45);
   --ok:#86DBA6; --busy:#E8C460; --off:#F08E79;
   --soon-bg:#FBEFD0; --soon-ink:#7A5A0C;
+  --tag-bg:#E2EEE6; --tag-ink:#1E4636;
   color-scheme:light;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px);
@@ -34,6 +35,7 @@
     --panel:#1B4433; --panel-ink:#EAF2E4; --panel-muted:rgba(234,242,228,.7); --panel-line:rgba(234,242,228,.28);
     --out:#EE8670; --scrim:rgba(0,0,0,.6);
     --soon-bg:#3A3016; --soon-ink:#F0CF73;
+    --tag-bg:#1D3429; --tag-ink:#A9D9BB;
     color-scheme:dark;
   }
 }
@@ -111,6 +113,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{
 .more{flex:none;width:40px;height:36px;border:0;background:none;border-radius:10px;color:var(--muted);display:grid;place-items:center;margin-right:-6px}
 .more svg{width:20px;height:20px}
 .empty{color:var(--muted);font-size:15px;line-height:1.5;margin:18px 6px 0;max-width:36ch}
+
+/* ---------- etichette ---------- */
+/* filtro in alto: una riga che scorre di lato */
+.filter{display:flex;gap:8px;overflow-x:auto;margin:14px -22px -4px;padding:2px 22px 4px;scrollbar-width:none}
+.filter::-webkit-scrollbar{display:none}
+.fchip{flex:none;border:0;border-radius:999px;padding:8px 14px;font-size:14px;font-weight:500;white-space:nowrap;
+  background:transparent;color:var(--panel-ink);box-shadow:inset 0 0 0 1.5px var(--panel-line)}
+.fchip[aria-pressed="true"]{background:var(--panel-ink);color:var(--panel);box-shadow:none}
+/* sulle schede */
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tag{border:0;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;background:var(--tag-bg);color:var(--tag-ink)}
+/* scelta nella finestra: le etichette esistenti + un campo per crearne una nuova */
+.chip-in{width:9.5em;font:inherit;font-size:15px;font-weight:500;color:var(--ink);background:transparent;
+  border:0;border-radius:999px;padding:9px 14px;box-shadow:inset 0 0 0 1px var(--line);outline:none}
+.chip-in::placeholder{color:var(--muted)}
+.chip-in:focus{box-shadow:inset 0 0 0 1.5px var(--panel)}
+.chip-in:focus-visible{outline:none}
+@media (prefers-color-scheme: dark){ .chip-in:focus{box-shadow:inset 0 0 0 1.5px var(--ok)} }
+.tag-pick{margin-bottom:12px}
 
 /* ---------- accesso e configurazione ---------- */
 .gate{height:100%;background:var(--panel);color:var(--panel-ink);display:flex;align-items:center;justify-content:center;padding:24px}
@@ -212,6 +233,7 @@ textarea.txt{resize:vertical;min-height:120px;line-height:1.45}
       <button type="button" class="btn add" id="addFile">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16.5h4"/></svg>File</button>
     </div>
+    <div class="filter" id="filter" role="group" aria-label="Mostra solo queste etichette" hidden></div>
     <input type="file" id="photoInput" accept="image/*" hidden>
     <input type="file" id="fileInput" hidden>
   </header>
@@ -250,6 +272,7 @@ textarea.txt{resize:vertical;min-height:120px;line-height:1.45}
      Dati nel Realtime Database di Firebase (stesso progetto del saldo, ramo "board"):
        /board/items/<id>    un elemento: { type: "text" | "link" | "image" | "file", text?, url?, title?,
                                            name?, mime?, size?,   (per i documenti)
+                                           tags?: ["Scuola", "Casa", …]
                                            by, at, expires? }  (expires = fine del giorno scelto, in ms)
        /board/images/<id>   la foto compressa (JPEG in formato testo), solo per type "image"
        /board/files/<id>    il documento (in formato testo), solo per type "file"
@@ -491,6 +514,10 @@ function addItem(item, imageData, fileData){
   const id = push(ref(db, 'board/items')).key;
   const data = Object.assign({}, item, { by: deviceName, at: serverTimestamp() });
   if (!data.expires) delete data.expires;
+  if (!data.tags || !data.tags.length) delete data.tags;
+  // Se il filtro attivo lo nasconderebbe, lo dice (altrimenti sembrerebbe sparito).
+  if (filterSel.size && !matchesFilter(data))
+    setTimeout(() => toast('Pubblicato. Non lo vedi per il filtro: tocca “Tutte” in alto.'), 300);
   const updates = { ['board/items/' + id]: data };
   if (imageData) updates['board/images/' + id] = imageData;
   if (imageData) imageCache.set(id, imageData);
@@ -500,6 +527,7 @@ function addItem(item, imageData, fileData){
 function editItem(id, fields){
   const f = Object.assign({}, fields);
   if (!f.expires) f.expires = null;            // null = nessuna scadenza
+  if (!f.tags || !f.tags.length) f.tags = null; // null = nessuna etichetta
   return save(() => update(ref(db, 'board/items/' + id), f));
 }
 function removeItem(id, quiet){
@@ -516,6 +544,129 @@ function sweepExpired(){
 }
 setInterval(() => { sweepExpired(); render(); }, 60000);
 
+/* ---------- 5b. Etichette e filtro ---------- */
+const NONE = '\u0000senza';                 // voce "Senza etichetta" nel filtro
+const MAX_TAG = 24, MAX_TAGS = 8;
+const tagKey = t => t.toLocaleLowerCase(lang);
+
+// Le etichette di un elemento, ripulite (Firebase può restituire l’elenco come oggetto).
+function tagsOf(it){
+  const raw = it && it.tags ? (Array.isArray(it.tags) ? it.tags : Object.values(it.tags)) : [];
+  const out = [], seen = new Set();
+  for (const t of raw){
+    const v = String(t || '').trim().slice(0, MAX_TAG);
+    if (v && !seen.has(tagKey(v))){ seen.add(tagKey(v)); out.push(v); }
+  }
+  return out;
+}
+// Tutte le etichette usate sulla lavagna, in ordine alfabetico (scritte come la prima volta).
+function allTags(){
+  const map = new Map();
+  for (const it of [...liveItems()].reverse()) for (const t of tagsOf(it)) if (!map.has(tagKey(t))) map.set(tagKey(t), t);   // dal più vecchio
+  return [...map.values()].sort((a, b) => a.localeCompare(b, lang, {sensitivity:'base'}));
+}
+// Se esiste già un’etichetta uguale (anche con maiuscole diverse), usa quella.
+function canonicalTag(t){
+  const v = String(t || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TAG);
+  if (!v) return '';
+  return allTags().find(x => tagKey(x) === tagKey(v)) || v;
+}
+
+// Filtro scelto su questo telefono (vuoto = tutte). Ricordato tra un’apertura e l’altra.
+let filterSel = new Set();
+try { filterSel = new Set(JSON.parse(localStorage.getItem('lavagnaFiltro') || '[]')); } catch(e){}
+function saveFilter(){ try { localStorage.setItem('lavagnaFiltro', JSON.stringify([...filterSel])); } catch(e){} }
+function matchesFilter(it){
+  if (!filterSel.size) return true;
+  const tags = tagsOf(it);
+  if (!tags.length) return filterSel.has(NONE);
+  return tags.some(t => [...filterSel].some(f => f !== NONE && tagKey(f) === tagKey(t)));
+}
+// Mostra solo un’etichetta (tocco su un’etichetta di una scheda); toccandola di nuovo torna "Tutte".
+function filterOnly(tag){
+  const only = filterSel.size === 1 && [...filterSel].some(f => f !== NONE && tagKey(f) === tagKey(tag));
+  filterSel = only ? new Set() : new Set([tag]);
+  saveFilter(); render();
+  $('.board').scrollTop = 0;
+}
+// Etichetta da proporre per un nuovo elemento: quella del filtro, se ne è scelta una sola.
+function suggestedTags(){
+  const real = [...filterSel].filter(f => f !== NONE);
+  return filterSel.size === 1 && real.length === 1 ? real : [];
+}
+
+function renderFilter(){
+  const box = $('#filter');
+  const tags = allTags();
+  const hasUntagged = liveItems().some(it => !tagsOf(it).length);
+  // toglie dal filtro le etichette che non esistono più
+  let changed = false;
+  for (const f of [...filterSel]){
+    const ok = f === NONE ? (hasUntagged && tags.length) : tags.some(t => tagKey(t) === tagKey(f));
+    if (!ok && items !== null){ filterSel.delete(f); changed = true; }
+  }
+  if (changed) saveFilter();
+  box.hidden = !tags.length;
+  if (box.hidden) return;
+  const x = box.scrollLeft;
+  box.textContent = '';
+  const chip = (text, pressed, onClick) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'fchip'; b.textContent = text;
+    b.setAttribute('aria-pressed', String(pressed));
+    b.addEventListener('click', onClick);
+    box.append(b);
+  };
+  chip('Tutte', !filterSel.size, () => { filterSel.clear(); saveFilter(); render(); });
+  const toggle = key => () => {
+    const cur = [...filterSel].find(f => tagKey(f) === tagKey(key));
+    if (cur !== undefined) filterSel.delete(cur); else filterSel.add(key);
+    saveFilter(); render();
+  };
+  for (const t of tags) chip(t, [...filterSel].some(f => f !== NONE && tagKey(f) === tagKey(t)), toggle(t));
+  if (hasUntagged) chip('Senza etichetta', filterSel.has(NONE), toggle(NONE));
+  box.scrollLeft = x;
+}
+
+// Scelta delle etichette nella finestra: quelle esistenti si toccano per sceglierle,
+// il campo "+ Nuova" ne crea una (Invio, virgola o uscendo dal campo).
+function tagPicker(initial){
+  const wrap = document.createElement('div'); wrap.className = 'tag-pick';
+  const l = document.createElement('span'); l.className = 'lbl'; l.textContent = 'Etichette';
+  const chips = document.createElement('div'); chips.className = 'chips';
+  const inp = document.createElement('input'); inp.className = 'chip-in'; inp.placeholder = '+ Nuova';
+  inp.maxLength = MAX_TAG; inp.autocomplete = 'off'; inp.enterKeyHint = 'done'; inp.setAttribute('aria-label', 'Nuova etichetta');
+  const selected = new Map();            // chiave minuscola -> etichetta
+  for (const t of initial || []) selected.set(tagKey(t), t);
+  const names = new Map();
+  for (const t of [...allTags(), ...(initial || [])]) if (!names.has(tagKey(t))) names.set(tagKey(t), t);
+  const draw = () => {
+    chips.textContent = '';
+    for (const [k, t] of names){
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = t;
+      b.setAttribute('aria-pressed', String(selected.has(k)));
+      b.addEventListener('click', () => { if (selected.has(k)) selected.delete(k); else if (selected.size < MAX_TAGS) selected.set(k, t); draw(); });
+      chips.append(b);
+    }
+    chips.append(inp);
+  };
+  const commit = () => {
+    const v = canonicalTag(inp.value.replace(/,/g, ' '));
+    inp.value = '';
+    if (!v) return;
+    if (!names.has(tagKey(v))) names.set(tagKey(v), v);
+    if (selected.size < MAX_TAGS) selected.set(tagKey(v), names.get(tagKey(v)));
+    draw(); inp.focus({preventScroll:true});
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ','){ e.preventDefault(); e.stopPropagation(); commit(); } });
+  inp.addEventListener('blur', () => { if (inp.value.trim()) commit(); });
+  draw();
+  wrap.append(l, chips);
+  return { el: wrap, get: () => {
+    if (inp.value.trim()) commit();
+    return [...selected.values()];
+  } };
+}
+
 /* ---------- 6. Disegno dello schermo ---------- */
 function setStatus(){
   const el = $('#status'); let k, t;
@@ -529,8 +680,9 @@ function setStatus(){
 
 // Ordine: prima quello che sparisce prima; poi quello senza scadenza ("Mai"), dal più recente.
 // A parità di scadenza resta il più recente in alto (items è già dal più recente).
-const visible = () => (items || [])
-  .filter(i => !(i.expires && i.expires < Date.now()))
+const liveItems = () => (items || []).filter(i => !(i.expires && i.expires < Date.now()));
+const visible = () => liveItems()
+  .filter(matchesFilter)
   .sort((a, b) => (a.expires || Infinity) - (b.expires || Infinity) || 0);
 
 function loadImage(id){
@@ -588,6 +740,17 @@ function card(it){
     li.append(b);
     if (it.text){ const c = document.createElement('p'); c.className = 'caption'; linkify(c, it.text); li.append(c); }
   }
+  const tg = tagsOf(it);
+  if (tg.length){
+    const row = document.createElement('div'); row.className = 'tags';
+    for (const t of tg){
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tag'; b.textContent = canonicalTag(t);
+      b.setAttribute('aria-label', 'Mostra solo ' + t);
+      b.addEventListener('click', () => filterOnly(t));
+      row.append(b);
+    }
+    li.append(row);
+  }
   const meta = document.createElement('div'); meta.className = 'card-meta';
   const who = document.createElement('span'); who.className = 'who'; who.textContent = (it.by || 'Qualcuno') + ', ' + ago(it.at);
   meta.append(who);
@@ -604,6 +767,7 @@ function card(it){
 }
 
 function render(){
+  renderFilter();
   const list = visible();
 
   const ul = $('#cards'); ul.textContent = '';
@@ -611,6 +775,7 @@ function render(){
 
   const empty = $('#empty');
   if (denied){ empty.hidden = false; empty.textContent = 'Questo account non può leggere la lavagna. Controlla che la sua email sia nelle regole del database.'; }
+  else if (items !== null && !list.length && filterSel.size){ empty.hidden = false; empty.textContent = 'Niente con queste etichette. Tocca “Tutte” in alto per vedere tutto.'; }
   else if (items !== null && !list.length){ empty.hidden = false; empty.textContent = 'La lavagna è vuota. Quello che aggiungi compare subito anche sull’altro telefono.'; }
   else empty.hidden = true;
   setStatus();
@@ -709,11 +874,12 @@ function expiryPicker(initial){
 function openNewText(prefill){
   const body = $('#sheetBody'); body.textContent = '';
   const t = input(prefill || '', 'Scrivi qualcosa…', {area:true, max:2000});
+  const tp = tagPicker(suggestedTags());
   const ex = expiryPicker(null);
-  body.append(field('Testo', t), ex.el);
+  body.append(field('Testo', t), tp.el, ex.el);
   const ok = $('#sheetOk');
   t.addEventListener('input', () => { ok.disabled = !t.value.trim(); });
-  onOk = () => { const v = t.value.trim(); if (!v) return; closeSheet(); addItem({ type:'text', text: v, expires: ex.get() }); };
+  onOk = () => { const v = t.value.trim(); if (!v) return; const tags = tp.get(); closeSheet(); addItem({ type:'text', text: v, tags, expires: ex.get() }); };
   showSheet('Nuovo testo', 'Pubblica', {disabled:!t.value.trim(), focus: prefill ? null : t});
 }
 
@@ -723,13 +889,15 @@ function openNewLink(prefill){
   const body = $('#sheetBody'); body.textContent = '';
   const u = input(prefill.url || '', 'https://…', {url:true, max:2000});
   const t = input(prefill.title || '', 'Per esempio: ricetta della torta', {max:120});
+  const tp = tagPicker(suggestedTags());
   const ex = expiryPicker(null);
-  body.append(field('Indirizzo', u), field('Titolo (facoltativo)', t), ex.el);
+  body.append(field('Indirizzo', u), field('Titolo (facoltativo)', t), tp.el, ex.el);
   const ok = $('#sheetOk');
   u.addEventListener('input', () => { ok.disabled = !normalizeUrl(u.value); });
   onOk = () => {
     const url = normalizeUrl(u.value); if (!url) return;
-    closeSheet(); addItem({ type:'link', url, title: t.value.trim(), expires: ex.get() });
+    const tags = tp.get();
+    closeSheet(); addItem({ type:'link', url, title: t.value.trim(), tags, expires: ex.get() });
   };
   showSheet('Nuovo link', 'Pubblica', {disabled:!normalizeUrl(u.value), focus: prefill.url ? null : u});
 }
@@ -763,9 +931,10 @@ function openNewPhoto(data, caption){
   const body = $('#sheetBody'); body.textContent = '';
   const img = document.createElement('img'); img.className = 'preview'; img.src = data; img.alt = 'Anteprima';
   const c = input(caption || '', 'Didascalia (facoltativa)', {max:300});
+  const tp = tagPicker(suggestedTags());
   const ex = expiryPicker(null);
-  body.append(img, field('Didascalia', c), ex.el);
-  onOk = () => { closeSheet(); addItem({ type:'image', text: c.value.trim(), expires: ex.get() }, data); };
+  body.append(img, field('Didascalia', c), tp.el, ex.el);
+  onOk = () => { const tags = tp.get(); closeSheet(); addItem({ type:'image', text: c.value.trim(), tags, expires: ex.get() }, data); };
   showSheet('Nuova foto', 'Pubblica');
 }
 
@@ -773,11 +942,13 @@ function openNewDoc(info, data, caption){
   const body = $('#sheetBody'); body.textContent = '';
   const box = document.createElement('div'); box.className = 'doc doc-box'; box.append(docTile(info));
   const c = input(caption || '', 'Per esempio: pagella, bolletta di dicembre…', {max:300});
+  const tp = tagPicker(suggestedTags());
   const ex = expiryPicker(null);
-  body.append(box, field('Descrizione (facoltativa)', c), ex.el);
+  body.append(box, field('Descrizione (facoltativa)', c), tp.el, ex.el);
   onOk = () => {
+    const tags = tp.get();
     closeSheet();
-    addItem({ type:'file', name: info.name.slice(0, 200), mime: info.mime, size: info.size, text: c.value.trim(), expires: ex.get() }, null, data);
+    addItem({ type:'file', name: info.name.slice(0, 200), mime: info.mime, size: info.size, text: c.value.trim(), tags, expires: ex.get() }, null, data);
   };
   showSheet('Nuovo documento', 'Pubblica');
 }
@@ -789,6 +960,7 @@ $('#fileInput').addEventListener('change', e => { const f = e.target.files && e.
 function openEditor(it){
   const body = $('#sheetBody'); body.textContent = '';
   const ex = expiryPicker(it.expires || null);
+  const tp = tagPicker(tagsOf(it));
   let get;
   if (it.type === 'text'){
     const t = input(it.text, '', {area:true, max:2000});
@@ -827,7 +999,7 @@ function openEditor(it){
     const c = input(it.text, 'Didascalia (facoltativa)', {max:300});
     body.append(field('Didascalia', c)); get = () => ({ text: c.value.trim() });
   }
-  body.append(ex.el);
+  body.append(tp.el, ex.el);
   const del = document.createElement('button'); del.type = 'button'; del.className = 'btn danger'; del.textContent = 'Cancella dalla lavagna';
   let armed = false;
   del.addEventListener('click', () => {
@@ -841,6 +1013,7 @@ function openEditor(it){
     const f = get();
     if (!f){ toast(it.type === 'link' ? 'L’indirizzo non sembra valido.' : 'Il testo non può essere vuoto.'); return; }
     f.expires = ex.get();
+    f.tags = tp.get();
     closeSheet(); editItem(it.id, f);
   };
   showSheet({text:'Testo', link:'Link', image:'Foto', file:'Documento'}[it.type] || 'Elemento', 'Salva', {cancelLabel:'Chiudi'});
